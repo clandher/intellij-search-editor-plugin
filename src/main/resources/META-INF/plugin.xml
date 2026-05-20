@@ -1,19 +1,44 @@
 <!-- Plugin Configuration File. Read more: https://plugins.jetbrains.com/docs/intellij/plugin-configuration-file.html -->
 <idea-plugin>
     <id>com.github.clandher.intellijsearcheditorplugin</id>
-    <name>intellij-search-editor-plugin</name>
+    <name>Search in New Editor</name>
     <vendor>clandher</vendor>
+
     <description><![CDATA[
-        <p><b>intellij-search-editor-plugin</b> is a repository that provides a pure template to make it easier to create a new plugin project.</p>
-        <p>The main goal of this template is to speed up the setup phase of plugin development for both new and experienced developers by preconfiguring the project scaffold and CI, linking to the proper documentation pages, and keeping everything organized.</p>
+        <p>Replicates the Visual Studio Code <code>"search.mode": "newEditor"</code> experience inside IntelliJ IDEA.</p>
+        <ul>
+            <li>Select text in the editor (or just press the shortcut) and the plugin runs a project-wide search.</li>
+            <li>Results are rendered in a real editor tab — not a tool window — grouped by file, with line numbers and a preview of the matched line.</li>
+            <li>Click (or press Enter on) any result to jump to the exact file and line.</li>
+        </ul>
+        <p>Default shortcut: <b>⌘⇧F</b> on macOS, <b>Ctrl+Shift+F</b> on Windows/Linux. The shortcut overlaps with the built-in <i>Find in Files</i>; reassign either action in <i>Settings → Keymap</i> if you want both.</p>
     ]]></description>
 
     <depends>com.intellij.modules.platform</depends>
 
-    <resource-bundle>messages.MyBundle</resource-bundle>
+    <resource-bundle>messages.SearchEditorBundle</resource-bundle>
 
     <extensions defaultExtensionNs="com.intellij">
-        <toolWindow factoryClass="com.github.clandher.intellijsearcheditorplugin.toolWindow.MyToolWindowFactory" id="MyToolWindow"/>
-        <postStartupActivity implementation="com.github.clandher.intellijsearcheditorplugin.startup.MyProjectActivity" />
+        <fileType
+            name="SearchResults"
+            implementationClass="com.github.clandher.intellijsearcheditorplugin.editor.SearchResultsFileType"
+            fieldName="INSTANCE"
+            extensions="search-results"/>
+
+        <fileEditorProvider
+            implementation="com.github.clandher.intellijsearcheditorplugin.editor.SearchResultsEditorProvider"/>
     </extensions>
+
+    <actions>
+        <action id="SearchEditorPlugin.SearchInNewEditor"
+                class="com.github.clandher.intellijsearcheditorplugin.action.SearchInNewEditorAction"
+                text="Search in New Editor"
+                description="Search the project and open results in a new editor tab">
+            <keyboard-shortcut first-keystroke="control shift F" keymap="$default"/>
+            <keyboard-shortcut first-keystroke="meta shift F" keymap="Mac OS X"/>
+            <keyboard-shortcut first-keystroke="meta shift F" keymap="Mac OS X 10.5+"/>
+            <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+            <add-to-group group-id="FindMenuGroup" anchor="last"/>
+        </action>
+    </actions>
 </idea-plugin>
