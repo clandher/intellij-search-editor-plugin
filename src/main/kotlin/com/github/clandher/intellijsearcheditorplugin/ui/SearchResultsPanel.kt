@@ -11,6 +11,7 @@ import com.intellij.icons.AllIcons
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.components.service
+import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.Task
@@ -23,7 +24,6 @@ import com.intellij.ui.JBColor
 import com.intellij.ui.JBIntSpinner
 import com.intellij.ui.SimpleColoredComponent
 import com.intellij.ui.SimpleTextAttributes
-import com.intellij.ui.components.JBCheckBox
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.components.JBTextField
@@ -65,21 +65,62 @@ class SearchResultsPanel(
 
     private val settings: SearchEditorSettings = SearchEditorSettings.getInstance()
 
-    private val queryField: JBTextField = JBTextField(initial.query, 32)
+    private val queryField: JBTextField = JBTextField(initial.query).apply {
+        emptyText.text = SearchEditorBundle.message("editor.toolbar.queryPlaceholder")
+        border = JBUI.Borders.empty(4, 6)
+    }
     private val contextSpinner: JBIntSpinner =
-        JBIntSpinner(maxOf(initial.contextBefore, initial.contextAfter), 0, 50)
-    private val caseSensitiveCheck: JBCheckBox =
-        JBCheckBox(SearchEditorBundle.message("editor.toolbar.caseSensitive"), initial.caseSensitive)
-    private val wholeWordsCheck: JBCheckBox =
-        JBCheckBox(SearchEditorBundle.message("editor.toolbar.wholeWords"), initial.wholeWords)
-    private val regexCheck: JBCheckBox =
-        JBCheckBox(SearchEditorBundle.message("editor.toolbar.regex"), initial.regex)
+        JBIntSpinner(maxOf(initial.contextBefore, initial.contextAfter), 0, 50).apply {
+            toolTipText = SearchEditorBundle.message("editor.toolbar.contextTooltip")
+            preferredSize = java.awt.Dimension(56, preferredSize.height)
+        }
+    private val caseSensitiveToggle: InlineToggleButton = InlineToggleButton(
+        icon = AllIcons.Actions.MatchCase,
+        tooltip = SearchEditorBundle.message("editor.toolbar.caseSensitive"),
+        selected = initial.caseSensitive,
+    )
+    private val wholeWordsToggle: InlineToggleButton = InlineToggleButton(
+        icon = AllIcons.Actions.Words,
+        tooltip = SearchEditorBundle.message("editor.toolbar.wholeWords"),
+        selected = initial.wholeWords,
+    )
+    private val regexToggle: InlineToggleButton = InlineToggleButton(
+        icon = AllIcons.Actions.Regex,
+        tooltip = SearchEditorBundle.message("editor.toolbar.regex"),
+        selected = initial.regex,
+    )
+    private val contextEnabledToggle: InlineToggleButton = InlineToggleButton(
+        text = "☰",
+        tooltip = SearchEditorBundle.message("editor.toolbar.contextEnabled"),
+        selected = settings.contextEnabled,
+    )
+    private val menuButton: InlineToggleButton = InlineToggleButton(
+        icon = AllIcons.Actions.More,
+        tooltip = SearchEditorBundle.message("editor.toolbar.menu"),
+        selected = settings.filtersVisible,
+    )
     private val includeField: JBTextField = JBTextField(initial.includeGlobs).apply {
+        emptyText.text = SearchEditorBundle.message("editor.toolbar.includePlaceholder")
         toolTipText = SearchEditorBundle.message("editor.toolbar.includeTooltip")
+        border = JBUI.Borders.empty(4, 6)
     }
     private val excludeField: JBTextField = JBTextField(initial.excludeGlobs).apply {
+        emptyText.text = SearchEditorBundle.message("editor.toolbar.excludePlaceholder")
         toolTipText = SearchEditorBundle.message("editor.toolbar.excludeTooltip")
+        border = JBUI.Borders.empty(4, 6)
     }
+    private val includeTrailingButton: InlineToggleButton = InlineToggleButton(
+        icon = AllIcons.Actions.OpenNewTab,
+        tooltip = SearchEditorBundle.message("editor.toolbar.includeOpenEditors"),
+        selected = settings.onlyOpenEditors,
+    )
+    private val excludeTrailingButton: InlineToggleButton = InlineToggleButton(
+        icon = AllIcons.General.GearPlain,
+        tooltip = SearchEditorBundle.message("editor.toolbar.excludeIgnoreSettings"),
+        selected = settings.useIgnoreFiles,
+    )
+    private val includeRow: JComponent = buildFilterRow(includeField, includeTrailingButton)
+    private val excludeRow: JComponent = buildFilterRow(excludeField, excludeTrailingButton)
 
     private val headerLabel: JBLabel = JBLabel().apply {
         icon = AllIcons.Actions.Find
@@ -151,29 +192,57 @@ class SearchResultsPanel(
     private fun buildToolbar(): JComponent {
         val container = JPanel().apply {
             layout = BoxLayout(this, BoxLayout.Y_AXIS)
+            border = JBUI.Borders.empty(6, 8, 4, 8)
         }
-
-        val row1 = JPanel(FlowLayout(FlowLayout.LEFT, 8, 4))
-        row1.add(JBLabel(SearchEditorBundle.message("editor.toolbar.query")))
-        row1.add(queryField)
-        row1.add(JBLabel(SearchEditorBundle.message("editor.toolbar.context")))
-        row1.add(contextSpinner)
-        row1.add(caseSensitiveCheck)
-        row1.add(wholeWordsCheck)
-        row1.add(regexCheck)
-
-        container.add(row1)
-        container.add(buildFilterRow(SearchEditorBundle.message("editor.toolbar.include"), includeField))
-        container.add(buildFilterRow(SearchEditorBundle.message("editor.toolbar.exclude"), excludeField))
+        container.add(buildSearchBarRow())
+        container.add(includeRow)
+        container.add(excludeRow)
+        includeRow.isVisible = settings.filtersVisible
+        excludeRow.isVisible = settings.filtersVisible
         return container
     }
 
-    private fun buildFilterRow(labelText: String, field: JBTextField): JComponent {
-        val row = JPanel(BorderLayout(8, 0)).apply {
-            border = JBUI.Borders.empty(2, 8)
+    private fun buildSearchBarRow(): JComponent {
+        // Inline toolbar that sits inside the visual "input bar": Aa / ab / .* / [n] / ☰
+        val inlineTools = JPanel(FlowLayout(FlowLayout.RIGHT, 4, 0)).apply {
+            isOpaque = false
         }
-        row.add(JBLabel(labelText), BorderLayout.WEST)
-        row.add(field, BorderLayout.CENTER)
+        inlineTools.add(caseSensitiveToggle)
+        inlineTools.add(wholeWordsToggle)
+        inlineTools.add(regexToggle)
+        inlineTools.add(contextSpinner)
+        inlineTools.add(contextEnabledToggle)
+
+        val searchBar = JPanel(BorderLayout(4, 0)).apply {
+            background = JBColor.background()
+            border = BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(JBColor.border(), 1, true),
+                JBUI.Borders.empty(1, 4),
+            )
+        }
+        searchBar.add(queryField, BorderLayout.CENTER)
+        searchBar.add(inlineTools, BorderLayout.EAST)
+
+        val row = JPanel(BorderLayout(4, 0))
+        row.add(searchBar, BorderLayout.CENTER)
+        row.add(menuButton, BorderLayout.EAST)
+        return row
+    }
+
+    private fun buildFilterRow(field: JBTextField, trailing: JComponent): JComponent {
+        val inner = JPanel(BorderLayout(4, 0)).apply {
+            background = JBColor.background()
+            border = BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(JBColor.border(), 1, true),
+                JBUI.Borders.empty(1, 4),
+            )
+        }
+        inner.add(field, BorderLayout.CENTER)
+        inner.add(trailing, BorderLayout.EAST)
+
+        val row = JPanel(BorderLayout())
+        row.border = JBUI.Borders.empty(4, 0, 0, 0)
+        row.add(inner, BorderLayout.CENTER)
         return row
     }
 
@@ -193,13 +262,28 @@ class SearchResultsPanel(
         contextSpinner.addChangeListener {
             scheduleSearch(immediate = true)
         }
-        caseSensitiveCheck.addActionListener {
+        caseSensitiveToggle.addToggleListener { scheduleSearch(immediate = true) }
+        wholeWordsToggle.addToggleListener { scheduleSearch(immediate = true) }
+        regexToggle.addToggleListener { scheduleSearch(immediate = true) }
+        contextEnabledToggle.addToggleListener {
+            settings.contextEnabled = it
             scheduleSearch(immediate = true)
         }
-        wholeWordsCheck.addActionListener {
+        menuButton.addToggleListener { visible ->
+            settings.filtersVisible = visible
+            includeRow.isVisible = visible
+            excludeRow.isVisible = visible
+            revalidate()
+            repaint()
+            // Hiding the filters disables them; showing them re-applies whatever is configured.
             scheduleSearch(immediate = true)
         }
-        regexCheck.addActionListener {
+        includeTrailingButton.addToggleListener { onlyOpen ->
+            settings.onlyOpenEditors = onlyOpen
+            scheduleSearch(immediate = true)
+        }
+        excludeTrailingButton.addToggleListener { useIgnore ->
+            settings.useIgnoreFiles = useIgnore
             scheduleSearch(immediate = true)
         }
 
@@ -250,19 +334,38 @@ class SearchResultsPanel(
         }
         val query = queryField.text?.trim().orEmpty()
         val context = contextSpinner.number
-        val caseSensitive = caseSensitiveCheck.isSelected
-        val wholeWords = wholeWordsCheck.isSelected
-        val regex = regexCheck.isSelected
-        val include = includeField.text.orEmpty()
-        val exclude = excludeField.text.orEmpty()
+        val contextEnabled = contextEnabledToggle.isSelected
+        val effectiveContext = if (contextEnabled) context else 0
+        val caseSensitive = caseSensitiveToggle.isSelected
+        val wholeWords = wholeWordsToggle.isSelected
+        val regex = regexToggle.isSelected
+
+        // Filters only apply when the ⋯ section is expanded. Collapsing it is
+        // equivalent to "filters off" — that's why toggling ⋯ refreshes results.
+        val filtersActive = menuButton.isSelected
+        val include = if (filtersActive) includeField.text.orEmpty() else ""
+        val exclude = if (filtersActive) excludeField.text.orEmpty() else ""
+        val onlyOpenEditors = filtersActive && includeTrailingButton.isSelected
+        val useIgnoreFiles = filtersActive && excludeTrailingButton.isSelected
+        val openFilesSnapshot: List<VirtualFile>? = if (onlyOpenEditors) {
+            FileEditorManager.getInstance(project).openFiles.toList()
+        } else {
+            null
+        }
 
         // Persist settings on every executed search.
+        // For the filter toggles we save the *intrinsic* button state, not the
+        // effective one — so the user's preferences survive even if filters were
+        // collapsed when the search ran.
         settings.contextLines = context
+        settings.contextEnabled = contextEnabled
         settings.caseSensitive = caseSensitive
         settings.wholeWords = wholeWords
         settings.regex = regex
-        settings.includeGlobs = include
-        settings.excludeGlobs = exclude
+        settings.includeGlobs = includeField.text.orEmpty()
+        settings.excludeGlobs = excludeField.text.orEmpty()
+        settings.onlyOpenEditors = includeTrailingButton.isSelected
+        settings.useIgnoreFiles = excludeTrailingButton.isSelected
 
         if (query.isBlank()) {
             rebuildTree(
@@ -273,8 +376,8 @@ class SearchResultsPanel(
                     regex = regex,
                     includeGlobs = include,
                     excludeGlobs = exclude,
-                    contextBefore = context,
-                    contextAfter = context,
+                    contextBefore = effectiveContext,
+                    contextAfter = effectiveContext,
                     fileMatches = emptyList(),
                 )
             )
@@ -293,8 +396,19 @@ class SearchResultsPanel(
 
             override fun run(indicator: ProgressIndicator) {
                 indicator.text = title
-                results = project.service<SearchService>()
-                    .search(query, caseSensitive, wholeWords, regex, include, exclude, context, context, indicator)
+                results = project.service<SearchService>().search(
+                    query = query,
+                    caseSensitive = caseSensitive,
+                    wholeWords = wholeWords,
+                    regex = regex,
+                    includeGlobs = include,
+                    excludeGlobs = exclude,
+                    contextBefore = effectiveContext,
+                    contextAfter = effectiveContext,
+                    indicator = indicator,
+                    restrictToFiles = openFilesSnapshot,
+                    useIgnoreFiles = useIgnoreFiles,
+                )
             }
 
             override fun onFinished() {

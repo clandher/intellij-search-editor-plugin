@@ -8,10 +8,12 @@ import com.github.clandher.intellijsearcheditorplugin.model.SearchResults
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.fileEditor.impl.LoadTextUtil
+import com.intellij.openapi.fileTypes.FileTypeManager
 import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.guessProjectDir
 import com.intellij.openapi.roots.ProjectFileIndex
+import com.intellij.openapi.vcs.changes.ChangeListManager
 import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
 import java.util.regex.PatternSyntaxException
@@ -29,6 +31,8 @@ class SearchService(private val project: Project) {
         contextBefore: Int,
         contextAfter: Int,
         indicator: ProgressIndicator,
+        restrictToFiles: Collection<VirtualFile>? = null,
+        useIgnoreFiles: Boolean = false,
     ): SearchResults {
         val before = contextBefore.coerceAtLeast(0)
         val after = contextAfter.coerceAtLeast(0)
@@ -52,8 +56,18 @@ class SearchService(private val project: Project) {
         val includePatterns = parseGlobs(includeGlobs)
         val excludePatterns = parseGlobs(excludeGlobs)
         val projectDir = ReadAction.compute<VirtualFile?, RuntimeException> { project.guessProjectDir() }
+        val ignoreFilter: ((VirtualFile) -> Boolean)? = if (useIgnoreFiles) buildIgnoreFilter() else null
 
-        val filesToScan = collectScannableFiles(indicator).filter { file ->
+        val baseFiles = if (restrictToFiles != null) {
+            ReadAction.compute<List<VirtualFile>, RuntimeException> {
+                restrictToFiles.filter { isScannable(it) }
+            }
+        } else {
+            collectScannableFiles(indicator)
+        }
+
+        val filesToScan = baseFiles.filter { file ->
+            if (ignoreFilter != null && ignoreFilter(file)) return@filter false
             matchesGlobs(file, projectDir, includePatterns, excludePatterns)
         }
 
@@ -119,6 +133,19 @@ class SearchService(private val project: Project) {
             Regex(sb.toString(), RegexOption.IGNORE_CASE)
         } catch (_: PatternSyntaxException) {
             null
+        }
+    }
+
+    /**
+     * Returns a predicate that flags a file as "ignored" if it would be hidden by
+     * either the IDE's File Types → Ignore Files and Folders list, or by VCS ignore
+     * rules (`.gitignore`, `.hgignore`, etc.) as reported by [ChangeListManager].
+     */
+    private fun buildIgnoreFilter(): (VirtualFile) -> Boolean {
+        val fileTypeManager = FileTypeManager.getInstance()
+        val changeListManager = ChangeListManager.getInstance(project)
+        return { file ->
+            fileTypeManager.isFileIgnored(file) || changeListManager.isIgnoredFile(file)
         }
     }
 

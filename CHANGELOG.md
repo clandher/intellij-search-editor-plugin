@@ -4,6 +4,29 @@
 
 ## [Unreleased]
 
+## [0.6.1]
+### Fixed
+- Inline toggle buttons now fire on `mousePressed` instead of `mouseClicked`, so a click registers even if the cursor moves a pixel between press and release.
+- Stronger background colour for the selected state of inline toggles so it's obvious which ones are active (especially in dark themes).
+- Toggling the `⋯` button refreshes the search; collapsing the filters now actually disables include / exclude / open-editors / ignore-files for the next run.
+- The trailing toggle states ("only open editors", "use ignore files") are now persisted independently of whether the filter rows are visible — their preferences survive an IDE restart.
+
+## [0.6.0]
+### Changed
+- The `⋯` button now directly toggles the include/exclude rows instead of opening a popup. The button itself reflects the state via its toggle highlight.
+
+### Added
+- "Search only in open editors" trailing toggle next to **Files to include**. When on, the scope is restricted to the snapshot of files currently open in editor tabs (taken on EDT before the search runs).
+- "Use IDE + VCS ignore files" trailing toggle next to **Files to exclude**. When on, files matched by `FileTypeManager.isFileIgnored` (IDE Settings → Editor → File Types → Ignore Files and Folders) and `ChangeListManager.isIgnoredFile` (`.gitignore`, `.hgignore`, etc.) are skipped.
+- Both toggles persist in `search-in-new-editor.xml` alongside the rest of the panel state.
+
+## [0.5.0]
+### Changed
+- Toolbar redesigned as a compact VS-Code-style search bar: `[ Search ___ Aa ab .* [n] ☰ ] [⋯]`. Match-case / Whole-words / Regex are now inline icon toggles instead of labeled checkboxes.
+- Context spinner is inline; the hamburger toggle next to it enables/disables the context window without losing the value.
+- The three-dots (⋯) button opens a popup with "Show files to include / exclude"; the two filter fields are hidden by default and remembered per IDE.
+- Each filter field is a full-width input with a trailing inline icon.
+
 ## [0.4.0]
 ### Added
 - Sticky file header at the top of the results viewport: shows the file that owns the topmost visible row and updates while scrolling.
